@@ -1,0 +1,1 @@
+python src/assembler.py test_program.asm output.bin --test
