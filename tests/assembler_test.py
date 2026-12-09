@@ -1,13 +1,19 @@
 import pytest
 from src.assembler import (
     parse_asm_line,
+    encode_to_bytes,
     assemble_program,
-    format_ir_output,
+    write_binary_file,
     OP_LOAD,
     OP_READ,
     OP_WRITE,
     OP_EQ,
+    SIZE_LOAD,
+    SIZE_READ,
+    SIZE_WRITE,
+    SIZE_EQ,
 )
+
 
 class TestParseAsmLine:
     def test_parse_load_const(self):
@@ -54,6 +60,42 @@ class TestParseAsmLine:
             parse_asm_line("UNKNOWN 1, 2")
 
 
+class TestEncodeToBytes:
+    def test_encode_load_const(self):
+        """Проверка кодирования LOAD_CONST."""
+        ir = {"A": OP_LOAD, "B": 350, "C": 14}
+        result = encode_to_bytes(ir)
+        assert result == [0xEE, 0x15, 0x00, 0x00, 0x0E]
+        assert len(result) == SIZE_LOAD
+
+    def test_encode_read_mem(self):
+        """Проверка кодирования READ_MEM."""
+        ir = {"A": OP_READ, "B": 18, "C": 9}
+        result = encode_to_bytes(ir)
+        assert result == [0x28, 0x13]
+        assert len(result) == SIZE_READ
+
+    def test_encode_write_mem(self):
+        """Проверка кодирования WRITE_MEM."""
+        ir = {"A": OP_WRITE, "B": 821, "C": 15}
+        result = encode_to_bytes(ir)
+        assert result == [0x52, 0x33, 0x00, 0x1E]
+        assert len(result) == SIZE_WRITE
+
+    def test_encode_eq(self):
+        """Проверка кодирования EQ."""
+        ir = {"A": OP_EQ, "B": 6, "C": 31}
+        result = encode_to_bytes(ir)
+        assert result == [0x6F, 0x3E]
+        assert len(result) == SIZE_EQ
+
+    def test_encode_unknown_opcode(self):
+        """Проверка кодирования неизвестного опкода."""
+        ir = {"A": 999, "B": 0, "C": 0}
+        result = encode_to_bytes(ir)
+        assert result == []
+
+
 class TestAssembleProgram:
     def test_assemble_full_program(self):
         """Сборка полной тестовой программы."""
@@ -83,35 +125,45 @@ class TestAssembleProgram:
         assert len(ir_list) == 2
 
 
-class TestFormatIROutput:
-    def test_format_load_const(self):
-        """Формат вывода LOAD_CONST."""
-        ir = {"A": OP_LOAD, "B": 350, "C": 14}
-        result = format_ir_output(ir)
-        assert result == "A=14, B=350, C=14"
+class TestWriteBinaryFile:
+    def test_write_binary_file(self, tmp_path):
+        """Проверка записи бинарного файла."""
+        ir_list = [
+            {"A": OP_LOAD, "B": 350, "C": 14},
+            {"A": OP_READ, "B": 18, "C": 9},
+            {"A": OP_WRITE, "B": 821, "C": 15},
+            {"A": OP_EQ, "B": 6, "C": 31},
+        ]
+        output_file = tmp_path / "output.bin"
+        size = write_binary_file(ir_list, str(output_file))
 
-    def test_format_read_mem(self):
-        """Формат вывода READ_MEM."""
-        ir = {"A": OP_READ, "B": 18, "C": 9}
-        result = format_ir_output(ir)
-        assert result == "A=8, B=18, C=9"
+        assert size == SIZE_LOAD + SIZE_READ + SIZE_WRITE + SIZE_EQ
+        assert size == 5 + 2 + 4 + 2
+        assert output_file.exists()
+        assert output_file.stat().st_size == size
 
-    def test_format_write_mem(self):
-        """Формат вывода WRITE_MEM."""
-        ir = {"A": OP_WRITE, "B": 821, "C": 15}
-        result = format_ir_output(ir)
-        assert result == "A=2, B=821, C=15"
+    def test_binary_content(self, tmp_path):
+        """Проверка содержимого бинарного файла."""
+        ir_list = [
+            {"A": OP_LOAD, "B": 350, "C": 14},
+            {"A": OP_READ, "B": 18, "C": 9},
+        ]
+        output_file = tmp_path / "output.bin"
+        write_binary_file(ir_list, str(output_file))
 
-    def test_format_eq(self):
-        """Формат вывода EQ."""
-        ir = {"A": OP_EQ, "B": 6, "C": 31}
-        result = format_ir_output(ir)
-        assert result == "A=15, B=6, C=31"
+        with open(output_file, "rb") as f:
+            data = f.read()
+
+        expected = bytes([
+            0xEE, 0x15, 0x00, 0x00, 0x0E,
+            0x28, 0x13,
+        ])
+        assert data == expected
 
 
 class TestIntegration:
-    def test_full_cycle(self):
-        """Полный цикл"""
+    def test_full_cycle(self, tmp_path):
+        """Полный цикл: текст -> IR -> бинарный файл."""
         lines = [
             "LOAD_CONST 350, 14\n",
             "READ_MEM 18, 9\n",
@@ -119,13 +171,17 @@ class TestIntegration:
             "EQ 6, 31\n",
         ]
         ir_list = assemble_program(lines)
+        output_file = tmp_path / "output.bin"
+        size = write_binary_file(ir_list, str(output_file))
 
-        expected = [
-            "A=14, B=350, C=14",
-            "A=8, B=18, C=9",
-            "A=2, B=821, C=15",
-            "A=15, B=6, C=31",
-        ]
+        assert size == 13
+        with open(output_file, "rb") as f:
+            data = f.read()
 
-        for ir, exp in zip(ir_list, expected):
-            assert format_ir_output(ir) == exp
+        expected = bytes([
+            0xEE, 0x15, 0x00, 0x00, 0x0E,
+            0x28, 0x13,
+            0x52, 0x33, 0x00, 0x1E,
+            0x6F, 0x3E,
+        ])
+        assert data == expected
