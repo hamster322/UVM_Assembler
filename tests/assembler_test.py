@@ -1,42 +1,63 @@
 import pytest
 from src.assembler import (
-    parse_asm_line,
-    assemble_program,
-    format_ir_output,
+    OP_EQ,
     OP_LOAD,
     OP_READ,
     OP_WRITE,
-    OP_EQ,
+    assemble_program,
+    format_ir_output,
+    parse_asm_line,
 )
+LOAD_B = 350
+LOAD_C = 14
+READ_B = 18
+READ_C = 9
+WRITE_B = 821
+WRITE_C = 15
+EQ_B = 6
+EQ_C = 31
+
+LOAD_LINE = "LOAD_CONST 350, 14"
+READ_LINE = "READ_MEM 18, 9"
+WRITE_LINE = "WRITE_MEM 821, 15"
+EQ_LINE = "EQ 6, 31"
+
+LOAD_IR = "A=14, B=350, C=14"
+READ_IR = "A=8, B=18, C=9"
+WRITE_IR = "A=2, B=821, C=15"
+EQ_IR = "A=15, B=6, C=31"
+
+FULL_PROGRAM_SIZE = 4
+SHORT_PROGRAM_SIZE = 2
 
 class TestParseAsmLine:
     def test_parse_load_const(self):
         """Проверка парсинга LOAD_CONST."""
-        result = parse_asm_line("LOAD_CONST 350, 14")
+        result = parse_asm_line(LOAD_LINE)
         assert result["A"] == OP_LOAD
-        assert result["B"] == 350
-        assert result["C"] == 14
+        assert result["B"] == LOAD_B
+        assert result["C"] == LOAD_C
 
     def test_parse_read_mem(self):
         """Проверка парсинга READ_MEM."""
-        result = parse_asm_line("READ_MEM 18, 9")
+        result = parse_asm_line(READ_LINE)
         assert result["A"] == OP_READ
-        assert result["B"] == 18
-        assert result["C"] == 9
+        assert result["B"] == READ_B
+        assert result["C"] == READ_C
 
     def test_parse_write_mem(self):
         """Проверка парсинга WRITE_MEM."""
-        result = parse_asm_line("WRITE_MEM 821, 15")
+        result = parse_asm_line(WRITE_LINE)
         assert result["A"] == OP_WRITE
-        assert result["B"] == 821
-        assert result["C"] == 15
+        assert result["B"] == WRITE_B
+        assert result["C"] == WRITE_C
 
     def test_parse_eq(self):
         """Проверка парсинга EQ."""
-        result = parse_asm_line("EQ 6, 31")
+        result = parse_asm_line(EQ_LINE)
         assert result["A"] == OP_EQ
-        assert result["B"] == 6
-        assert result["C"] == 31
+        assert result["B"] == EQ_B
+        assert result["C"] == EQ_C
 
     def test_parse_empty_line(self):
         """Проверка парсинга пустой строки."""
@@ -58,74 +79,61 @@ class TestAssembleProgram:
     def test_assemble_full_program(self):
         """Сборка полной тестовой программы."""
         lines = [
-            "LOAD_CONST 350, 14\n",
-            "READ_MEM 18, 9\n",
-            "WRITE_MEM 821, 15\n",
-            "EQ 6, 31\n",
+            LOAD_LINE + "\n",
+            READ_LINE + "\n",
+            WRITE_LINE + "\n",
+            EQ_LINE + "\n",
         ]
         ir_list = assemble_program(lines)
-        assert len(ir_list) == 4
-        assert ir_list[0]["A"] == OP_LOAD
-        assert ir_list[1]["A"] == OP_READ
-        assert ir_list[2]["A"] == OP_WRITE
-        assert ir_list[3]["A"] == OP_EQ
+        opcodes = [ir["A"] for ir in ir_list]
+        assert len(ir_list) == FULL_PROGRAM_SIZE
+        assert opcodes == [OP_LOAD, OP_READ, OP_WRITE, OP_EQ]
 
     def test_assemble_with_comments(self):
         """Сборка программы с комментариями."""
         lines = [
             "; Комментарий\n",
-            "LOAD_CONST 350, 14\n",
+            LOAD_LINE + "\n",
             "\n",
             "; Ещё комментарий\n",
-            "READ_MEM 18, 9\n",
+            READ_LINE + "\n",
         ]
         ir_list = assemble_program(lines)
-        assert len(ir_list) == 2
+        assert len(ir_list) == SHORT_PROGRAM_SIZE
 
 
 class TestFormatIROutput:
     def test_format_load_const(self):
         """Формат вывода LOAD_CONST."""
-        ir = {"A": OP_LOAD, "B": 350, "C": 14}
-        result = format_ir_output(ir)
-        assert result == "A=14, B=350, C=14"
+        ir = {"A": OP_LOAD, "B": LOAD_B, "C": LOAD_C}
+        assert format_ir_output(ir) == LOAD_IR
 
     def test_format_read_mem(self):
         """Формат вывода READ_MEM."""
-        ir = {"A": OP_READ, "B": 18, "C": 9}
-        result = format_ir_output(ir)
-        assert result == "A=8, B=18, C=9"
+        ir = {"A": OP_READ, "B": READ_B, "C": READ_C}
+        assert format_ir_output(ir) == READ_IR
 
     def test_format_write_mem(self):
         """Формат вывода WRITE_MEM."""
-        ir = {"A": OP_WRITE, "B": 821, "C": 15}
-        result = format_ir_output(ir)
-        assert result == "A=2, B=821, C=15"
+        ir = {"A": OP_WRITE, "B": WRITE_B, "C": WRITE_C}
+        assert format_ir_output(ir) == WRITE_IR
 
     def test_format_eq(self):
         """Формат вывода EQ."""
-        ir = {"A": OP_EQ, "B": 6, "C": 31}
-        result = format_ir_output(ir)
-        assert result == "A=15, B=6, C=31"
+        ir = {"A": OP_EQ, "B": EQ_B, "C": EQ_C}
+        assert format_ir_output(ir) == EQ_IR
 
 
 class TestIntegration:
     def test_full_cycle(self):
-        """Полный цикл"""
+        """Полный цикл: текст -> IR -> вывод."""
         lines = [
-            "LOAD_CONST 350, 14\n",
-            "READ_MEM 18, 9\n",
-            "WRITE_MEM 821, 15\n",
-            "EQ 6, 31\n",
+            LOAD_LINE + "\n",
+            READ_LINE + "\n",
+            WRITE_LINE + "\n",
+            EQ_LINE + "\n",
         ]
+        expected = [LOAD_IR, READ_IR, WRITE_IR, EQ_IR]
         ir_list = assemble_program(lines)
-
-        expected = [
-            "A=14, B=350, C=14",
-            "A=8, B=18, C=9",
-            "A=2, B=821, C=15",
-            "A=15, B=6, C=31",
-        ]
-
         for ir, exp in zip(ir_list, expected):
             assert format_ir_output(ir) == exp
